@@ -13,6 +13,7 @@
 #include <boost/gil/extension/io/raw/detail/is_allowed.hpp>
 #include <boost/gil/extension/io/raw/detail/reader_backend.hpp>
 
+#include <boost/gil/io/detail/dynamic.hpp>
 #include <boost/gil/io/base.hpp>
 #include <boost/gil/io/bit_operations.hpp>
 #include <boost/gil/io/conversion_policies.hpp>
@@ -22,6 +23,8 @@
 #include <boost/gil/io/typedefs.hpp>
 
 #include <cstdio>
+#include <sstream>
+#include <type_traits>
 #include <vector>
 
 namespace boost { namespace gil {
@@ -57,18 +60,12 @@ class reader< Device
 {
 private:
 
-    typedef reader< Device
-                  , raw_tag
-                  , ConversionPolicy
-                  > this_t;
-
-    typedef typename ConversionPolicy::color_converter_type cc_t;
+    using this_t = reader<Device, raw_tag, ConversionPolicy>;
+    using cc_t = typename ConversionPolicy::color_converter_type;
 
 public:
 
-    typedef reader_backend< Device, raw_tag > backend_t;
-
-public:
+    using backend_t = reader_backend<Device, raw_tag>;
 
     //
     // Constructor
@@ -104,9 +101,11 @@ public:
             io_error( "Image header was not read." );
         }
 
-        typedef typename is_same< ConversionPolicy
-                                , detail::read_and_no_convert
-                                >::type is_read_and_convert_t;
+        using is_read_and_convert_t = typename std::is_same
+            <
+                ConversionPolicy,
+                detail::read_and_no_convert
+            >::type;
 
         io_error_if( !detail::is_allowed< View >( this->_info
                                                 , is_read_and_convert_t()
@@ -166,11 +165,8 @@ struct raw_type_format_checker
     template< typename Image >
     bool apply()
     {
-        typedef typename Image::view_t view_t;
-
-        return is_allowed< view_t >( _info
-                                   , mpl::true_()
-                                   );
+        using view_t = typename Image::view_t;
+        return is_allowed<view_t>(_info, std::true_type{});
     }
 
 private:
@@ -192,10 +188,7 @@ class dynamic_image_reader< Device
                    , detail::read_and_no_convert
                    >
 {
-    typedef reader< Device
-                  , raw_tag
-                  , detail::read_and_no_convert
-                  > parent_t;
+    using parent_t = reader<Device, raw_tag, detail::read_and_no_convert>;
 
 public:
 
@@ -207,12 +200,12 @@ public:
               )
     {}
 
-    template< typename Images >
-    void apply( any_image< Images >& images )
+    template< typename ...Images >
+    void apply( any_image< Images... >& images )
     {
         detail::raw_type_format_checker format_checker( this->_info );
 
-        if( !construct_matched( images
+        if( !detail::construct_matched( images
                                , format_checker
                                ))
         {
@@ -231,8 +224,8 @@ public:
                                     , parent_t
                                     > op( this );
 
-            apply_operation( view( images )
-                            , op
+            variant2::visit( op
+                            , view( images )
                             );
         }
     }
